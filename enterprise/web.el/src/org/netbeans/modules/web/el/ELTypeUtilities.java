@@ -49,6 +49,7 @@ import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeVariable;
 import javax.lang.model.util.ElementFilter;
+import javax.lang.model.util.Types;
 
 import org.netbeans.api.java.classpath.ClassPath;
 import org.netbeans.api.java.platform.JavaPlatformManager;
@@ -811,6 +812,39 @@ public final class ELTypeUtilities {
         return info.info().getTypes().isSubtype(tmErasure, erasedType);
     }
 
+    private static TypeMirror getCollectionElementType(CompilationContext info, DeclaredType type) {
+        Types types = info.info().getTypes();
+        // Map<K, V> -> V
+        List<? extends TypeMirror> args = getSupertypeArguments(types, type, getElementForType(info, "java.util.Map")); //NOI18N
+        if (args != null && args.size() == 2) {
+            return args.get(1);
+        }
+        // Iterable<T> -> T
+        args = getSupertypeArguments(types, type, getElementForType(info, "java.lang.Iterable")); //NOI18N
+        if (args != null && args.size() == 1) {
+            return args.get(0);
+        }
+        return type.getTypeArguments().isEmpty() ? null : type.getTypeArguments().get(0);
+    }
+
+    /**
+     * Type arguments with which {@code type} parameterizes the supertype {@code target},
+     * e.g. {@code [String, Foo]} for {@code target = Map} and {@code type = HashMap<String, Foo>}.
+     * @return the type arguments, or {@code null} if {@code target} is not a supertype of {@code type}
+     */
+    private static List<? extends TypeMirror> getSupertypeArguments(Types types, TypeMirror type, TypeElement target) {
+        if (type instanceof DeclaredType declaredType && declaredType.asElement().equals(target)) {
+            return declaredType.getTypeArguments();
+        }
+        for (TypeMirror supertype : types.directSupertypes(type)) {
+            List<? extends TypeMirror> args = getSupertypeArguments(types, supertype, target);
+            if (args != null) {
+                return args;
+            }
+        }
+        return null;
+    }
+
     private static class TypeResolverVisitor implements NodeVisitor {
 
         private final ELElement elem;
@@ -919,10 +953,10 @@ public final class ELTypeUtilities {
                                     // for array try to look like Iterable (operators for array return type)
                                     enclosing = getElementForType(info, "java.lang.Iterable"); //NOI18N
                                 } else {
-                                    if (isAccessIntoCollection(info, target) && returnType instanceof DeclaredType) {
-                                        List<? extends TypeMirror> typeArguments = ((DeclaredType) returnType).getTypeArguments();
-                                        if (!typeArguments.isEmpty()) {
-                                            enclosing = info.info().getTypes().asElement(typeArguments.get(0));
+                                    if (isAccessIntoCollection(info, target) && returnType instanceof DeclaredType dt) {
+                                        TypeMirror elemType = getCollectionElementType(info, dt);
+                                        if (elemType != null) {
+                                            enclosing = info.info().getTypes().asElement(elemType);
                                             result = enclosing;
                                         }
                                     } else {
