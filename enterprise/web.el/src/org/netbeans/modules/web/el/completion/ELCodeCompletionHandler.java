@@ -251,12 +251,10 @@ public final class ELCodeCompletionHandler implements CodeCompletionHandler2 {
     }
 
     private static boolean isArrayIndexCall(List<Node> rootToNode, int nodeIndex) {
-        for (int i = nodeIndex; i >= 0; i--) {
-            if (rootToNode.get(nodeIndex) instanceof AstInteger && rootToNode.get(i) instanceof AstBracketSuffix) {
-                return true;
-            }
-        }
-        return false;
+        Node node = rootToNode.get(nodeIndex);
+        Node parent = node.jjtGetParent();
+        return (node instanceof AstInteger || node instanceof AstString)
+                && parent instanceof AstBracketSuffix && !NodeUtil.isMethodCall(parent);
     }
 
     private static ELElement getElementAt(ParserResult parserResult, int offset) {

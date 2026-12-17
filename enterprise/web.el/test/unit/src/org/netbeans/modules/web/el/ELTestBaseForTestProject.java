@@ -201,6 +201,8 @@ public class ELTestBaseForTestProject extends ELTestBase {
             switch (beanName) {
                 case "bean":
                     return new FieldInfo("beans.Bean");
+                case "bean2":
+                    return new FieldInfo("beans.Bean2");
                 case "appleBean":
                     return new FieldInfo("issue239883.AppleBean");
                 case "test253605":

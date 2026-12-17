@@ -1,0 +1,5 @@
+Code completion result for source line:
+#{bean2.myMap[0].|}
+(QueryType=COMPLETION, prefixSearch=true, caseSensitive=true)
+------------------------------------
+PROPERTY   name                            [PUBLIC]   String

@@ -224,4 +224,25 @@ public class ELCompletionTest extends ELTestBaseForTestProject {
         checkCompletion("projects/testWebProject/web/completion/issue241160.xhtml", "#{cc.attrs.muj.subSequence(0, 1).^}", false, toCheck);
     }
 
+    public void testMapWithKeyDifferentFromValue() throws Exception {
+        checkCompletion("projects/testWebProject/web/completion/completion27.xhtml", "#{bean2.cyprisMap[\"\"].^}", false);
+    }
+
+    public void testCustomMapType() throws Exception {
+        checkCompletion("projects/testWebProject/web/completion/completion27.xhtml", "#{bean2.myMap[0].^}", false);
+    }
+
+    public void testMapWithWildcardValue() throws Exception {
+        checkCompletion("projects/testWebProject/web/completion/completion27.xhtml", "#{bean2.wildcardMap[\"\"].^}", false);
+    }
+
+    public void testCustomListType() throws Exception {
+        checkCompletion("projects/testWebProject/web/completion/completion27.xhtml", "#{bean2.myList[0].^}", false);
+    }
+
+    public void testPropertyOfMapValue() throws Exception {
+        List<String> toCheck = Arrays.asList("concat", "toCharArray", "trim", "bytes");
+        checkCompletion("projects/testWebProject/web/completion/completion27.xhtml", "#{bean2.cyprisMap[\"\"].name.^}", false, toCheck);
+    }
+
 }

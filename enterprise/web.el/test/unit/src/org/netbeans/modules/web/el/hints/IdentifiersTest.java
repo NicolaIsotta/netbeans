@@ -99,6 +99,22 @@ public class IdentifiersTest extends HintTestBase {
         checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/identifiers16.xhtml", null);
     }
 
+    public void testPropertyOfMapValue01() throws Exception {
+        checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/identifiers17.xhtml", null);
+    }
+
+    public void testPropertyOfWildcardMapValue01() throws Exception {
+        checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/identifiers18.xhtml", null);
+    }
+
+    public void testPropertyOfRawMapValue01() throws Exception {
+        checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/identifiers19.xhtml", null);
+    }
+
+    public void testPropertyOfRawListItem01() throws Exception {
+        checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/identifiers20.xhtml", null);
+    }
+
     public void testIssue232274_0() throws Exception {
         checkHints(this, createRule(), "projects/testWebProject/web/hints/identifiers/issue232274_0.xhtml", null);
     }

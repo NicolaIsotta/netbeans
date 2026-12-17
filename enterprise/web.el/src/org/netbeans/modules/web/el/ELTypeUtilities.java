@@ -48,7 +48,9 @@ import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeVariable;
+import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.ElementFilter;
+import javax.lang.model.util.Types;
 
 import org.netbeans.api.java.classpath.ClassPath;
 import org.netbeans.api.java.platform.JavaPlatformManager;
@@ -745,18 +747,27 @@ public final class ELTypeUtilities {
      * @since 1.26
      */
     public static boolean isIterableElement(CompilationContext ccontext, Element element) {
-        if (element.getKind() == ElementKind.CLASS) {
-            return isSubtypeOf(ccontext, element.asType(), "java.lang.Iterable"); //NOI18N
+        if (element.getKind() == ElementKind.CLASS || element.getKind() == ElementKind.INTERFACE) {
+            return isIterableType(ccontext, element.asType());
         } else if (element.getKind() == ElementKind.METHOD) {
             TypeMirror returnType = ELTypeUtilities.getReturnType(ccontext, (ExecutableElement) element);
             if (returnType.getKind() == TypeKind.ARRAY
-                    || isSubtypeOf(ccontext, returnType, "java.lang.Iterable")) { //NOI18N
+                    || isIterableType(ccontext, returnType)) {
                 return true;
             }
-        } else if (element.getKind() == ElementKind.INTERFACE) {
-            return isSubtypeOf(ccontext, element.asType(), "java.lang.Iterable"); //NOI18N
         }
         return false;
+    }
+
+    /**
+     * Whether the given type is a subtype of {@link Iterable}
+     * @param ccontext compilation context
+     * @param type type to examine
+     * @return {@code true} if the type extends {@link Iterable} interface, {@code false} otherwise
+     * @since 1.87
+     */
+    public static boolean isIterableType(CompilationContext ccontext, TypeMirror type) {
+        return isSubtypeOf(ccontext, type, "java.lang.Iterable"); //NOI18N
     }
 
     /**
@@ -767,7 +778,18 @@ public final class ELTypeUtilities {
      * @since 1.28
      */
     public static boolean isMapElement(CompilationContext ccontext, Element element) {
-        return isSubtypeOf(ccontext, element.asType(), "java.util.Map"); //NOI18N
+        return isMapType(ccontext, element.asType());
+    }
+
+    /**
+     * Whether the given type is a subtype of {@link Map}
+     * @param ccontext compilation context
+     * @param type type to examine
+     * @return {@code true} if the type extends {@link Map} interface, {@code false} otherwise
+     * @since 1.87
+     */
+    public static boolean isMapType(CompilationContext ccontext, TypeMirror type) {
+        return isSubtypeOf(ccontext, type, "java.util.Map"); //NOI18N
     }
 
     /**
@@ -809,6 +831,52 @@ public final class ELTypeUtilities {
         TypeMirror tmErasure = info.info().getTypes().erasure(tm);
 
         return info.info().getTypes().isSubtype(tmErasure, erasedType);
+    }
+
+    /**
+     * Element for the values stored in the given collection type. Falls back to {@link Object}
+     * if the type of the values isn't known (raw types, unbounded wildcards) or has no element (arrays).
+     */
+    private static Element getCollectionElement(CompilationContext info, DeclaredType type) {
+        TypeMirror elemType = getCollectionElementType(info, type);
+        if (elemType instanceof WildcardType wildcard) {
+            elemType = wildcard.getExtendsBound();
+        }
+        Element element = elemType == null ? null : info.info().getTypes().asElement(elemType);
+        return element != null ? element : getElementForType(info, "java.lang.Object"); //NOI18N
+    }
+
+    private static TypeMirror getCollectionElementType(CompilationContext info, DeclaredType type) {
+        Types types = info.info().getTypes();
+        // Map<K, V> -> V
+        List<? extends TypeMirror> args = getSupertypeArguments(types, type, getElementForType(info, "java.util.Map")); //NOI18N
+        if (args != null && args.size() == 2) {
+            return args.get(1);
+        }
+        // Iterable<T> -> T
+        args = getSupertypeArguments(types, type, getElementForType(info, "java.lang.Iterable")); //NOI18N
+        if (args != null && args.size() == 1) {
+            return args.get(0);
+        }
+        return type.getTypeArguments().isEmpty() ? null : type.getTypeArguments().get(0);
+    }
+
+    /**
+     * Type arguments with which {@code type} parameterizes the supertype {@code target},
+     * e.g. {@code [String, Foo]} for {@code target = Map} and {@code type = HashMap<String, Foo>}.
+     * @return the type arguments, or {@code null} if {@code target} is not a supertype of {@code type}
+     */
+    private static List<? extends TypeMirror> getSupertypeArguments(Types types, TypeMirror type, TypeElement target) {
+        if (type instanceof DeclaredType declaredType && declaredType.asElement().equals(target)) {
+            return declaredType.getTypeArguments();
+        }
+        for (TypeMirror supertype : types.directSupertypes(type)) {
+            List<? extends TypeMirror> args = getSupertypeArguments(types, supertype, target);
+            if (args != null) {
+                return args;
+            }
+        }
+        return null;
     }
 
     private static class TypeResolverVisitor implements NodeVisitor {
@@ -919,12 +987,12 @@ public final class ELTypeUtilities {
                                     // for array try to look like Iterable (operators for array return type)
                                     enclosing = getElementForType(info, "java.lang.Iterable"); //NOI18N
                                 } else {
-                                    if (isAccessIntoCollection(info, target) && returnType instanceof DeclaredType) {
-                                        List<? extends TypeMirror> typeArguments = ((DeclaredType) returnType).getTypeArguments();
-                                        if (!typeArguments.isEmpty()) {
-                                            enclosing = info.info().getTypes().asElement(typeArguments.get(0));
-                                            result = enclosing;
-                                        }
+                                    Node next = i + 1 < parent.jjtGetNumChildren() ? parent.jjtGetChild(i + 1) : null;
+                                    boolean indexAccess = next instanceof AstBracketSuffix && !NodeUtil.isMethodCall(next)
+                                            && (isMapType(info, returnType) || isIterableType(info, returnType));
+                                    if (indexAccess && returnType instanceof DeclaredType dt) {
+                                        enclosing = getCollectionElement(info, dt);
+                                        result = enclosing;
                                     } else {
                                         enclosing = info.info().getTypes().asElement(returnType);
                                     }
